@@ -307,14 +307,9 @@ describe('ERC7540Delay', function () {
       await time.increaseBy.timestamp(delay);
     }
 
-    // `capAllLimits`: whether the cap also applies to maxMint and maxWithdraw (the other mocks only cap maxDeposit and maxRedeem)
+    // `capAllLimits`: whether the cap also applies to maxMint and maxWithdraw (the views mock only caps maxDeposit and maxRedeem)
     for (const { title, contract, capAllLimits } of [
       { title: 'through the async hooks', contract: '$ERC7540DelayCappedHooksMock', capAllLimits: true },
-      {
-        title: 'through the deposit and redeem hooks only',
-        contract: '$ERC7540DelayCappedDepositRedeemHooksMock',
-        capAllLimits: false,
-      },
       { title: 'through the public views', contract: '$ERC7540DelayCappedViewsMock', capAllLimits: false },
     ]) {
       describe(title, function () {
@@ -435,8 +430,8 @@ describe('ERC7540Delay', function () {
       });
     }
 
-    // at an effective rate of 2 units per share (or per asset), the same cap (400) on both limits of a pair is not
-    // proportional, so the share and asset limits differ in value
+    // at an effective rate of 2 units per share (or per asset), maxMint (maxWithdraw) follows the capped maxDeposit
+    // (maxRedeem) at the live rate instead of the cap itself
     describe('when the rate is not 1:1', function () {
       beforeEach(async function () {
         this.mock = await ethers.deployContract('$ERC7540DelayCappedHooksMock', [name, symbol, this.token]);
@@ -453,10 +448,11 @@ describe('ERC7540Delay', function () {
         await time.increaseBy.timestamp(delay);
         const bobValue = await this.mock.convertToAssets(await this.mock.balanceOf(this.bob));
 
-        // check: alice's deposit is worth 500 shares, and both limits are capped at 400 in their own unit
+        // check: alice's deposit is worth 500 shares, maxDeposit is capped at 400 assets, and maxMint is their
+        // share-equivalent
         await expect(this.mock.convertToShares(amount)).to.eventually.equal(amount / 2n);
         await expect(this.mock.maxDeposit(this.alice)).to.eventually.equal(cap);
-        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxMint(this.alice)).to.eventually.equal(cap / 2n);
 
         // action: claim with mint(maxMint) until nothing is left, each call staying within the cap
         await claimAll(
@@ -480,10 +476,11 @@ describe('ERC7540Delay', function () {
         await time.increaseBy.timestamp(delay);
         const bobValue = await this.mock.convertToAssets(await this.mock.balanceOf(this.bob));
 
-        // check: alice's redeem is worth 400 assets, and both limits are capped at 400 in their own unit
+        // check: alice's redeem is worth 400 assets, maxRedeem is capped at 400 shares, and maxWithdraw is their
+        // asset-equivalent
         await expect(this.mock.convertToAssets(800n)).to.eventually.equal(cap);
         await expect(this.mock.maxRedeem(this.alice)).to.eventually.equal(cap);
-        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(cap);
+        await expect(this.mock.maxWithdraw(this.alice)).to.eventually.equal(cap / 2n);
 
         // action: claim with withdraw(maxWithdraw) until nothing is left, each call staying within the cap
         await claimAll(
@@ -552,15 +549,11 @@ describe('ERC7540Delay', function () {
       });
     });
 
-    // at an effective rate of 300 units per share (or per asset), a claim below maxMint (maxWithdraw) is worth the
-    // same amount as the cap (400) on the other limit of the pair
+    // at an effective rate of 300 units per share (or per asset), a claim below the uncapped maxMint (maxWithdraw) is
+    // worth the same amount as the cap (400) on the maxDeposit (maxRedeem) view
     describe('when a claim below the max rounds to the same amount as the cap', function () {
       beforeEach(async function () {
-        this.mock = await ethers.deployContract('$ERC7540DelayCappedDepositRedeemHooksMock', [
-          name,
-          symbol,
-          this.token,
-        ]);
+        this.mock = await ethers.deployContract('$ERC7540DelayCappedViewsMock', [name, symbol, this.token]);
       });
 
       it('mint consumes the assets worth the minted shares', async function () {

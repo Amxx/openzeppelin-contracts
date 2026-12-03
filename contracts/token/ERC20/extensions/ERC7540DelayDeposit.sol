@@ -36,12 +36,11 @@ import {ERC7540} from "./ERC7540.sol";
  * plain {ERC4626}. Consider a non-zero {_decimalsOffset} to make it unprofitable. See the
  * xref:erc4626.adoc#inflation-attack[ERC-4626 inflation attack] guide.
  *
- * NOTE: Deposit claims can be capped per call by overriding {_asyncMaxDeposit} (or {maxDeposit}) to limit {deposit},
- * and {_asyncMaxMint} (or {maxMint}) to limit {mint}. The two limits are independent: capping only one of them
- * leaves the other claim function uncapped. Such overrides MUST only restrict the limit, never return more than
- * the parent implementation: a larger limit lets a controller claim shares for assets it never deposited.
- * {mint} consumes the assets worth the minted shares at the current rate (rounded up), so a remainder worth less
- * than one share may stay claimable after minting the full {maxMint}.
+ * NOTE: Deposit claims can be capped per call by overriding {_asyncMaxDeposit}, which limits both {deposit} and
+ * {mint}. Such overrides MUST only restrict the limit, never return more than the parent implementation: a larger
+ * limit lets a controller claim shares for assets it never deposited. {mint} consumes the assets worth the minted
+ * shares at the current rate (rounded up), so a remainder worth less than one share may stay claimable after
+ * minting the full {maxMint}.
  *
  * NOTE: This module does not support temporary share custody through {_depositShareOrigin}. The constructor
  * tries to enforce that property, but the check runs once at construction and only sees the value
@@ -175,9 +174,13 @@ abstract contract ERC7540DelayDeposit is ERC7540, IERC6372 {
         return _readyDepositAt(owner, clock());
     }
 
-    /// @dev Returns the share-equivalent of the total claimable assets for `owner` (rounded down).
-    function _asyncMaxMint(address owner) internal view virtual override returns (uint256) {
-        return _convertToShares(_readyDepositAt(owner, clock()), Math.Rounding.Floor);
+    /**
+     * @dev Returns the share-equivalent of {_asyncMaxDeposit} (rounded down).
+     *
+     * NOTE: This function is not virtual, {_asyncMaxDeposit} should be overridden instead.
+     */
+    function _asyncMaxMint(address owner) internal view override returns (uint256) {
+        return _convertToShares(_asyncMaxDeposit(owner), Math.Rounding.Floor);
     }
 
     /**
