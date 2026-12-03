@@ -54,37 +54,8 @@ abstract contract ERC7540DelayShareDestinationMock is ERC7540DelayMock {
     }
 }
 
-/// @dev Caps each claim through the async limit hooks ({_asyncMaxDeposit}, {_asyncMaxMint}, {_asyncMaxWithdraw} and {_asyncMaxRedeem}).
+/// @dev Caps each claim through the {_asyncMaxDeposit} and {_asyncMaxRedeem} hooks, which {maxMint} and {maxWithdraw} follow.
 abstract contract ERC7540DelayCappedHooksMock is ERC7540DelayMock {
-    uint256 private constant CAP = 400;
-
-    function _asyncMaxDeposit(
-        address owner
-    ) internal view virtual override(ERC7540, ERC7540DelayDeposit) returns (uint256) {
-        return Math.min(CAP, super._asyncMaxDeposit(owner));
-    }
-
-    function _asyncMaxMint(
-        address owner
-    ) internal view virtual override(ERC7540, ERC7540DelayDeposit) returns (uint256) {
-        return Math.min(CAP, super._asyncMaxMint(owner));
-    }
-
-    function _asyncMaxWithdraw(
-        address owner
-    ) internal view virtual override(ERC7540, ERC7540DelayRedeem) returns (uint256) {
-        return Math.min(CAP, super._asyncMaxWithdraw(owner));
-    }
-
-    function _asyncMaxRedeem(
-        address owner
-    ) internal view virtual override(ERC7540, ERC7540DelayRedeem) returns (uint256) {
-        return Math.min(CAP, super._asyncMaxRedeem(owner));
-    }
-}
-
-/// @dev Caps the {_asyncMaxDeposit} and {_asyncMaxRedeem} hooks only, leaving {maxMint} and {maxWithdraw} uncapped.
-abstract contract ERC7540DelayCappedDepositRedeemHooksMock is ERC7540DelayMock {
     uint256 private constant CAP = 400;
 
     function _asyncMaxDeposit(
