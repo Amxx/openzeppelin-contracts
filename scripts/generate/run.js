@@ -32,6 +32,7 @@ for (const [filepath, needsPrettier] of Object.entries({
   'test/utils/Packing.t.sol': false,
   'test/utils/SlotDerivation.t.sol': false,
   'test/utils/structs/Checkpoints.t.sol': false,
+  'test/utils/structs/EnumerableStorageCompatibility.t.sol': true,
 })) {
   console.log(`Generating ${filepath}`);
   const template = `${path.basename(filepath)}.eta`;

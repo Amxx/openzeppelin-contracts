@@ -1,0 +1,91 @@
+<%
+// forge-std has no `assertEq` for `bytes4`, so those values are compared as `bytes32`.
+const eq = ({ type, upcastTo }) => x => (upcastTo?.type === 'bytes32' ? `bytes32(${x})` : x);
+-%>
+pragma solidity ^0.8.31;
+
+import {Test} from "forge-std/Test.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
+import {EnumerableMap} from "@openzeppelin/contracts/utils/structs/EnumerableMap.sol";
+import {EnumerableSetV5} from "./legacy/EnumerableSetV5.sol";
+import {EnumerableMapV5} from "./legacy/EnumerableMapV5.sol";
+
+/**
+ * Checks that the structs of EnumerableSet and EnumerableMap keep the storage layout of v5: a struct populated with
+ * the v5 library must be read identically by the current library, and the other way around after the current library
+ * modifies it. Each test aliases a v5 struct and a current struct to the same storage slot.
+ */
+contract EnumerableStorageCompatibilityTest is Test {
+    using EnumerableSet for *;
+    using EnumerableMap for *;
+    using EnumerableSetV5 for *;
+    using EnumerableMapV5 for *;
+<% for (const { name, value } of it.SET_TYPES) { const v = eq(value); %>
+    EnumerableSetV5.<%= name %> private _<%= it.uncapitalize(name) %>;
+
+    function testFuzz<%= name %>(<%= value.type %>[] memory values, <%= value.typeLoc %> extra, uint256 seed) public {
+        EnumerableSetV5.<%= name %> storage oldSet = _<%= it.uncapitalize(name) %>;
+        EnumerableSet.<%= name %> storage newSet;
+        assembly ("memory-safe") {
+            newSet.slot := oldSet.slot
+        }
+
+        // written by v5, read by both
+        for (uint256 i = 0; i < values.length; ++i) oldSet.add(values[i]);
+        _check(oldSet, newSet);
+
+        // modified by the current version, read by both
+        if (newSet.length() > 0) newSet.removeAt(seed % newSet.length());
+        newSet.add(extra);
+        _check(oldSet, newSet);
+    }
+
+    function _check(EnumerableSetV5.<%= name %> storage oldSet, EnumerableSet.<%= name %> storage newSet) private view {
+        assertEq(newSet.length(), oldSet.length());
+        for (uint256 i = 0; i < oldSet.length(); ++i) {
+            assertEq(<%= v('newSet.pos(i)') %>, <%= v('oldSet.pos(i)') %>);
+            assertTrue(newSet.contains(oldSet.pos(i)));
+            assertTrue(oldSet.contains(newSet.pos(i)));
+        }
+    }
+<% } -%>
+<% for (const { name, key, value } of it.MAP_TYPES) { const k = eq(key); const v = eq(value); %>
+    EnumerableMapV5.<%= name %> private _<%= it.uncapitalize(name) %>;
+
+    function testFuzz<%= name %>(
+        <%= key.type %>[] memory keys,
+        <%= value.type %>[] memory values,
+        <%= key.typeLoc %> extraKey,
+        <%= value.typeLoc %> extraValue,
+        uint256 seed
+    ) public {
+        EnumerableMapV5.<%= name %> storage oldMap = _<%= it.uncapitalize(name) %>;
+        EnumerableMap.<%= name %> storage newMap;
+        assembly ("memory-safe") {
+            newMap.slot := oldMap.slot
+        }
+
+        // written by v5, read by both
+        for (uint256 i = 0; i < Math.min(keys.length, values.length); ++i) oldMap.set(keys[i], values[i]);
+        _check(oldMap, newMap);
+
+        // modified by the current version, read by both
+        if (newMap.length() > 0) newMap.removeAt(seed % newMap.length());
+        newMap.set(extraKey, extraValue);
+        _check(oldMap, newMap);
+    }
+
+    function _check(EnumerableMapV5.<%= name %> storage oldMap, EnumerableMap.<%= name %> storage newMap) private view {
+        assertEq(newMap.length(), oldMap.length());
+        for (uint256 i = 0; i < oldMap.length(); ++i) {
+            (<%= key.typeLoc %> oldKey, <%= value.typeLoc %> oldValue) = oldMap.pos(i);
+            (<%= key.typeLoc %> newKey, <%= value.typeLoc %> newValue) = newMap.pos(i);
+            assertEq(<%= k('newKey') %>, <%= k('oldKey') %>);
+            assertEq(<%= v('newValue') %>, <%= v('oldValue') %>);
+            assertEq(<%= v('newMap.get(oldKey)') %>, <%= v('oldValue') %>);
+            assertEq(<%= v('oldMap.get(newKey)') %>, <%= v('newValue') %>);
+        }
+    }
+<% } -%>
+}
